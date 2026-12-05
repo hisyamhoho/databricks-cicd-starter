@@ -1,0 +1,49 @@
+# CD = Continuous Delivery/Deployment
+# On every push to main: test -> deploy to dev -> run the job -> (approval) -> deploy to prod
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:      # adds a "Run workflow" button in the Actions tab
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy-dev:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      - name: Validate bundle
+        run: databricks bundle validate -t dev
+
+      - name: Deploy to dev
+        run: databricks bundle deploy -t dev
+
+      - name: Run pipeline in dev (smoke test)
+        run: databricks bundle run -t dev sales_pipeline_job
+
+  deploy-prod:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    environment: prod       # add "Required reviewers" on this environment for a manual approval gate
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      - name: Deploy to prod
+        run: databricks bundle deploy -t prod
+
+      - name: Run pipeline in prod
+        run: databricks bundle run -t prod sales_pipeline_job

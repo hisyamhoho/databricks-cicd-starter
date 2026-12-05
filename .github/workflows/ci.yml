@@ -1,0 +1,32 @@
+# CI = Continuous Integration
+# Runs on every pull request: lint + unit tests. A red X here blocks bad code from main.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:        # lets cd.yml reuse this workflow
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4      # PySpark needs Java
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest -v
